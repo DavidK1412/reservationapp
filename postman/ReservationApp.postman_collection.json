@@ -1,0 +1,505 @@
+{
+  "info": {
+    "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "name": "ReservationApp API",
+    "description": "Colección para la API de reservas de traslados.\n\n## Setup\n1. `dotnet run --project src/ReservationApp.Api`\n2. Importar environment **ReservationApp - Local**\n3. Seleccionar ese environment antes de ejecutar\n\n## Orden sugerido (Collection Runner)\n1. **Flujo principal** → completo en orden\n2. **Errores al crear** → ejecutar carpeta completa\n\n## Notas\n- Las fechas se generan automáticamente (+5 días) para evitar error de fecha pasada.\n- La idempotencia la genera el **backend** (hash del body). No se envía header.\n- `reservationId` se guarda automáticamente al crear reservas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const future = new Date();",
+          "future.setDate(future.getDate() + 5);",
+          "const iso = future.toISOString().slice(0, 19);",
+          "pm.collectionVariables.set('futureDate', iso);",
+          "if (pm.environment.name) {",
+          "    pm.environment.set('futureDate', iso);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5170"
+    },
+    {
+      "key": "reservationId",
+      "value": ""
+    },
+    {
+      "key": "reservationIdForCancel",
+      "value": ""
+    },
+    {
+      "key": "futureDate",
+      "value": "2026-12-20T10:00:00"
+    }
+  ],
+  "item": [
+    {
+      "name": "Flujo principal",
+      "description": "Happy path: crear → consultar → confirmar. Ejecutar en orden.",
+      "item": [
+        {
+          "name": "01 - Crear reserva (standard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('Estado created', () => pm.expect(body.status).to.eql('created'));",
+                  "pm.test('Precio calculado', () => pm.expect(body.priceCop).to.be.above(0));",
+                  "",
+                  "pm.collectionVariables.set('reservationId', body.id);",
+                  "pm.environment.set('reservationId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Juan Pérez\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Aeropuerto El Dorado\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 3,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Crea una reserva standard. Guarda `reservationId` para los siguientes requests."
+          },
+          "response": []
+        },
+        {
+          "name": "02 - Listar reservas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Respuesta es array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations"
+          },
+          "response": []
+        },
+        {
+          "name": "03 - Obtener reserva por ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('ID coincide', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('reservationId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/{{reservationId}}",
+            "description": "Usa `reservationId` del paso 01."
+          },
+          "response": []
+        },
+        {
+          "name": "04 - Confirmar reserva",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado confirmed', () => pm.expect(pm.response.json().status).to.eql('confirmed'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/{{reservationId}}/confirm"
+          },
+          "response": []
+        },
+        {
+          "name": "05 - Crear reserva para cancelar (premium)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('reservationIdForCancel', body.id);",
+                  "pm.environment.set('reservationIdForCancel', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"María López\",\n  \"origin\": \"Medellín\",\n  \"destination\": \"Rionegro\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 2,\n  \"serviceType\": \"premium\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Crea una segunda reserva para probar cancelación sin afectar la confirmada."
+          },
+          "response": []
+        },
+        {
+          "name": "06 - Cancelar reserva",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado cancelled', () => pm.expect(pm.response.json().status).to.eql('cancelled'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/{{reservationIdForCancel}}/cancel",
+            "description": "Cancela la reserva premium del paso 05."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Errores al crear",
+      "description": "Escenarios de validación, idempotencia (backend) y duplicado de negocio. Ejecutar carpeta en orden.",
+      "item": [
+        {
+          "name": "01 - Setup: crear reserva base (idempotencia)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Carlos Ruiz\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Chía\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 2,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Primera creación exitosa. El backend registra la llave de idempotencia."
+          },
+          "response": []
+        },
+        {
+          "name": "02 - Reintento mismo payload → 409 (idempotencia)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensaje de idempotencia', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.detail).to.include('Idempotency-Key');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Carlos Ruiz\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Chía\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 2,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Mismo body que el paso 01. El backend genera la misma llave → 409."
+          },
+          "response": []
+        },
+        {
+          "name": "03 - Setup: crear reserva negocio (3 pasajeros)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Pedro Gómez\",\n  \"origin\": \"Cali\",\n  \"destination\": \"Palmira\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 3,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Base para probar duplicado de negocio (misma ruta/fecha/cliente/tipo, distintos pasajeros)."
+          },
+          "response": []
+        },
+        {
+          "name": "04 - Duplicado de negocio (4 pasajeros) → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensaje duplicado negocio', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.detail).to.include('reserva idéntica');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Pedro Gómez\",\n  \"origin\": \"Cali\",\n  \"destination\": \"Palmira\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 4,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations",
+            "description": "Distinto número de pasajeros pero misma clave de negocio → 409."
+          },
+          "response": []
+        },
+        {
+          "name": "05 - Origen igual a destino → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Ana Torres\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Bogotá\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 2,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations"
+          },
+          "response": []
+        },
+        {
+          "name": "06 - Pasajeros inválidos → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Ana Torres\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Medellín\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 7,\n  \"serviceType\": \"standard\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations"
+          },
+          "response": []
+        },
+        {
+          "name": "07 - Tipo de servicio inválido → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Ana Torres\",\n  \"origin\": \"Bogotá\",\n  \"destination\": \"Medellín\",\n  \"date\": \"{{futureDate}}\",\n  \"passengers\": 2,\n  \"serviceType\": \"vip\"\n}"
+            },
+            "url": "{{baseUrl}}/reservations"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Errores de consulta y estado",
+      "item": [
+        {
+          "name": "Obtener reserva inexistente → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/00000000-0000-0000-0000-000000000000"
+          },
+          "response": []
+        },
+        {
+          "name": "Confirmar reserva inexistente → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/00000000-0000-0000-0000-000000000000/confirm"
+          },
+          "response": []
+        },
+        {
+          "name": "Confirmar reserva ya cancelada → 409",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('reservationIdForCancel')) {",
+                  "    console.warn('Ejecuta primero el flujo principal (paso 05 y 06) para tener reservationIdForCancel');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/{{reservationIdForCancel}}/confirm",
+            "description": "Ejecutar después del flujo principal. Intenta confirmar una reserva ya cancelada."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+@ReservationApp.Api_HostAddress = http://localhost:5170
+
+### Crear reserva
+POST {{ReservationApp.Api_HostAddress}}/reservations
+Content-Type: application/json
+
+{
+  "customerName": "Juan Pérez",
+  "origin": "Bogotá",
+  "destination": "Aeropuerto El Dorado",
+  "date": "2026-04-20T10:00:00",
+  "passengers": 3,
+  "serviceType": "standard"
+}
+
+### Listar reservas
+GET {{ReservationApp.Api_HostAddress}}/reservations
+
+### Obtener por ID
+GET {{ReservationApp.Api_HostAddress}}/reservations/{{reservationId}}
+
+### Confirmar
+PATCH {{ReservationApp.Api_HostAddress}}/reservations/{{reservationId}}/confirm
+
+### Cancelar
+PATCH {{ReservationApp.Api_HostAddress}}/reservations/{{reservationId}}/cancel
